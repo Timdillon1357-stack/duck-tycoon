@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🦆 Duck Tycoon 3D</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@600;700;800&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#000; overflow:hidden; font-family:'Nunito',sans-serif; }
+  canvas { display:block; }
+
+  #hud {
+    position:fixed; top:0; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:center;
+    padding:10px 20px;
+    background:linear-gradient(135deg,rgba(1,87,155,0.92),rgba(2,119,189,0.85));
+    backdrop-filter:blur(8px);
+    border-bottom:2px solid rgba(79,195,247,0.4);
+    z-index:100;
+  }
+  #hud h1 {
+    font-family:'Fredoka One',cursive;
+    font-size:1.6rem; color:#ffee58;
+    text-shadow:2px 2px 0 #e65100,0 0 20px rgba(255,238,88,0.4);
+  }
+  #money-box {
+    background:linear-gradient(135deg,#ffd54f,#ffb300);
+    border:2px solid #e65100; border-radius:50px;
+    padding:6px 18px; display:flex; align-items:center; gap:8px;
+    box-shadow:0 3px 0 #bf360c,0 4px 12px rgba(0,0,0,0.3);
+  }
+  #money-box span { font-family:'Fredoka One',cursive; font-size:1.3rem; color:#4e342e; }
+  #income-rate { font-family:'Fredoka One',cursive; font-size:0.9rem; color:#b3e5fc; }
+
+  #controls-hint {
+    position:fixed; bottom:16px; left:50%; transform:translateX(-50%);
+    background:rgba(0,0,0,0.6); color:rgba(255,255,255,0.8);
+    font-size:0.78rem; font-weight:700; letter-spacing:0.5px;
+    padding:8px 18px; border-radius:20px;
+    border:1px solid rgba(255,255,255,0.15);
+    backdrop-filter:blur(4px);
+    z-index:100; pointer-events:none;
+  }
+
+  #buy-prompt {
+    position:fixed; bottom:70px; left:50%; transform:translateX(-50%);
+    background:linear-gradient(135deg,#66bb6a,#388e3c);
+    color:white; font-family:'Fredoka One',cursive; font-size:1.1rem;
+    padding:12px 28px; border-radius:16px;
+    border:3px solid #1b5e20;
+    box-shadow:0 4px 0 #1b5e20,0 6px 20px rgba(0,0,0,0.4);
+    z-index:100; display:none; text-align:center;
+    animation:pulse 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes pulse { from{transform:translateX(-50%) scale(1)} to{transform:translateX(-50%) scale(1.04)} }
+
+  #notification {
+    position:fixed; top:70px; left:50%; transform:translateX(-50%) translateY(-10px);
+    background:linear-gradient(135deg,#ffee58,#ffd54f);
+    color:#5d4037; font-family:'Fredoka One',cursive; font-size:1.1rem;
+    padding:10px 24px; border-radius:50px;
+    border:3px solid #f9a825;
+    box-shadow:0 4px 16px rgba(0,0,0,0.3);
+    z-index:200; opacity:0; pointer-events:none;
+    transition:all 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  #notification.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  #minimap {
+    position:fixed; top:65px; right:16px;
+    width:110px; height:110px;
+    background:rgba(0,0,0,0.55); border-radius:12px;
+    border:2px solid rgba(79,195,247,0.4);
+    backdrop-filter:blur(4px);
+    z-index:100; overflow:hidden;
+  }
+  #minimap canvas { width:110px; height:110px; }
+
+  .coin-popup {
+    position:fixed; font-family:'Fredoka One',cursive;
+    font-size:1rem; color:#ffd54f;
+    text-shadow:1px 1px 4px rgba(0,0,0,0.6);
+    pointer-events:none; z-index:200;
+    animation:floatUp 1.2s ease-out forwards;
+  }
+  @keyframes floatUp {
+    0%{opacity:1;transform:translateY(0)scale(1)}
+    100%{opacity:0;transform:translateY(-60px)scale(0.7)}
+  }
+
+  #mobile-controls {
+    position:fixed; bottom:80px; left:16px;
+    display:none; flex-direction:column; gap:4px; z-index:100;
+  }
+  .dpad-row { display:flex; gap:4px; justify-content:center; }
+  .dpad-btn {
+    width:44px; height:44px; border-radius:10px;
+    background:rgba(255,255,255,0.18); border:2px solid rgba(255,255,255,0.3);
+    color:white; font-size:1.2rem; display:flex; align-items:center; justify-content:center;
+    cursor:pointer; backdrop-filter:blur(4px);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .dpad-btn:active { background:rgba(255,255,255,0.35); }
+
+  @media(pointer:coarse){ #mobile-controls{display:flex} }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <h1>🦆 Duck Tycoon 3D</h1>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:3px">
+    <div id="money-box">
+      <span>🪙</span>
+      <span id="money-val">0</span>
+      <span style="font-size:0.75rem;color:#795548;font-weight:800">QUACKS</span>
+    </div>
+    <div id="income-rate">+<span id="per-sec">0</span>/sec</div>
+  </div>
+</div>
+
+<div id="buy-prompt"></div>
+<div id="notification"></div>
+
+<div id="minimap"><canvas id="mm-canvas" width="110" height="110"></canvas></div>
+
+<div id="controls-hint">WASD / Arrow Keys to move &nbsp;·&nbsp; Walk onto green pads to buy &nbsp;·&nbsp; E to collect pond</div>
+
+<div id="mobile-controls">
+  <div class="dpad-row"><div class="dpad-btn" id="mb-up">▲</div></div>
+  <div class="dpad-row">
+    <div class="dpad-btn" id="mb-left">◀</div>
+    <div class="dpad-btn" id="mb-down">▼</div>
+    <div class="dpad-btn" id="mb-right">▶</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════
+//  DUCK TYCOON 3D  –  Three.js r128
+// ═══════════════════════════════════════════════════════
+
+// ─── SCENE SETUP ────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x87ceeb);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x87ceeb, 40, 120);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth/window.innerHeight, 0.1, 200);
+
+// ─── LIGHTING ───────────────────────────────────────────
+const sun = new THREE.DirectionalLight(0xfff8e1, 1.4);
+sun.position.set(20, 40, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 120;
+sun.shadow.camera.left = -50; sun.shadow.camera.right = 50;
+sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0xb3d9ff, 0.7));
+const hemi = new THREE.HemisphereLight(0x87ceeb, 0x4caf50, 0.5);
+scene.add(hemi);
+
+// ─── MATERIALS ──────────────────────────────────────────
+const MAT = {
+  grass:   new THREE.MeshLambertMaterial({color:0x56ab2f}),
+  grassAlt:new THREE.MeshLambertMaterial({color:0x4caf50}),
+  wood:    new THREE.MeshLambertMaterial({color:0xa1887f}),
+  woodDark:new THREE.MeshLambertMaterial({color:0x6d4c41}),
+  pond:    new THREE.MeshLambertMaterial({color:0x29b6f6,transparent:true,opacity:0.85}),
+  gold:    new THREE.MeshLambertMaterial({color:0xffd54f}),
+  white:   new THREE.MeshLambertMaterial({color:0xffffff}),
+  orange:  new THREE.MeshLambertMaterial({color:0xff7043}),
+  yellow:  new THREE.MeshLambertMaterial({color:0xffee58}),
+  green:   new THREE.MeshLambertMaterial({color:0x43a047}),
+  greenBright: new THREE.MeshLambertMaterial({color:0x00e676}),
+  red:     new THREE.MeshLambertMaterial({color:0xef5350}),
+  brown:   new THREE.MeshLambertMaterial({color:0x795548}),
+  sky:     new THREE.MeshLambertMaterial({color:0x4fc3f7,side:THREE.BackSide}),
+  signGreen: new THREE.MeshLambertMaterial({color:0x2e7d32}),
+  locked:  new THREE.MeshLambertMaterial({color:0x616161,transparent:true,opacity:0.6}),
+  emit:    new THREE.MeshLambertMaterial({color:0xffd54f,emissive:0xffd54f,emissiveIntensity:0.4}),
+};
+
+// ─── SKY DOME ───────────────────────────────────────────
+const skyGeo = new THREE.SphereGeometry(150,16,16);
+scene.add(new THREE.Mesh(skyGeo, MAT.sky));
+
+// ─── GAME STATE ─────────────────────────────────────────
+const BUILDINGS = [
+  {id:'duckling',    name:'Duckling',      emoji:'🐣', cost:0,     income:0.5,  color:0xffee58, desc:'+0.5/sec'},
+  {id:'feeder',      name:'Duck Feeder',   emoji:'🌾', cost:50,    income:2,    color:0x8bc34a, desc:'+2/sec'},
+  {id:'rubber',      name:'Rubber Duck',   emoji:'🛁', cost:150,   income:6,    color:0xff7043, desc:'+6/sec'},
+  {id:'pump',        name:'Pond Pump',     emoji:'💧', cost:400,   income:16,   color:0x29b6f6, desc:'+16/sec'},
+  {id:'nest',        name:'Duck Nest',     emoji:'🪺', cost:1000,  income:40,   color:0xa1887f, desc:'+40/sec'},
+  {id:'farm',        name:'Duck Farm',     emoji:'🏡', cost:2500,  income:100,  color:0x66bb6a, desc:'+100/sec'},
+  {id:'grandpond',   name:'Grand Pond',    emoji:'🏞️', cost:6000,  income:250,  color:0x4fc3f7, desc:'+250/sec'},
+  {id:'factory',     name:'Quack Factory', emoji:'🏭', cost:15000, income:650,  color:0x9e9e9e, desc:'+650/sec'},
+  {id:'golden',      name:'Golden Duck',   emoji:'✨',  cost:40000, income:2000, color:0xffd700, desc:'+2000/sec'},
+];
+
+let money = 0;
+let pondStash = 0;
+let perSecond = 0;
+let built = {};
+let unlocked = {duckling: true};
+
+// ─── WORLD LAYOUT ───────────────────────────────────────
+// Main island: center at 0,0
+// Platforms chain outward along +Z axis, each 8 units apart
+
+const PLATFORM_SPACING = 9;
+const platforms = []; // {id, mesh, buyPad, padMesh, built, pos}
+
+function buildWorld() {
+  // Ground base (large grass island)
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(60,1,60), MAT.grass);
+  ground.position.set(0,-0.5,0);
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Grid lines on ground (decorative strips)
+  for(let i=-25;i<=25;i+=5){
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.1,0.05,50),MAT.grassAlt);
+    strip.position.set(i,0.01,0); scene.add(strip);
+    const strip2 = new THREE.Mesh(new THREE.BoxGeometry(50,0.05,0.1),MAT.grassAlt);
+    strip2.position.set(0,0.01,i); scene.add(strip2);
+  }
+
+  // Pond at center
+  buildPond();
+
+  // Trees for ambiance
+  for(let i=0;i<12;i++){
+    const angle = (i/12)*Math.PI*2;
+    const r = 22+Math.random()*4;
+    addTree(Math.cos(angle)*r, Math.sin(angle)*r);
+  }
+
+  // Build all platform slots
+  BUILDINGS.forEach((b,i) => {
+    const z = -(i+1) * PLATFORM_SPACING; // chain backwards
+    addPlatformSlot(b, i, new THREE.Vector3(0, 0, z));
+  });
+}
+
+// ─── POND ───────────────────────────────────────────────
+let pondMesh, pondGlow;
+function buildPond() {
+  // Pond water
+  const pg = new THREE.CylinderGeometry(4,4,0.3,24);
+  pondMesh = new THREE.Mesh(pg, MAT.pond);
+  pondMesh.position.set(0,0.15,0);
+  pondMesh.receiveShadow = true;
+  scene.add(pondMesh);
+
+  // Pond ring
+  const ringG = new THREE.TorusGeometry(4,0.25,8,24);
+  const ring = new THREE.Mesh(ringG, MAT.woodDark);
+  ring.rotation.x = Math.PI/2;
+  ring.position.set(0,0.3,0);
+  scene.add(ring);
+
+  // Collect pad on pond edge
+  const padG = new THREE.BoxGeometry(2.5,0.15,2.5);
+  const padM = new THREE.MeshLambertMaterial({color:0x00e676,emissive:0x00e676,emissiveIntensity:0.3});
+  const pad = new THREE.Mesh(padG, padM);
+  pad.position.set(4.5,0.08,0);
+  pad.receiveShadow = true;
+  scene.add(pad);
+
+  // Small sign over collect pad
+  addSign(new THREE.Vector3(4.5, 1.5, 0), 'COLLECT', 0x00897b);
+
+  addDucksToPond(3);
+}
+
+function addDucksToPond(count) {
+  for(let i=0;i<count;i++){
+    const angle = (i/count)*Math.PI*2;
+    const r = 2.5;
+    addDuck3D(Math.cos(angle)*r, 0.4, Math.sin(angle)*r);
+  }
+}
+
+// ─── DUCK 3D MODEL ──────────────────────────────────────
+function addDuck3D(x, y, z) {
+  const group = new THREE.Group();
+  // Body
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.5,10,8), MAT.yellow);
+  body.scale.set(1,0.8,1.1); body.position.y = 0;
+  group.add(body);
+  // Head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32,10,8), MAT.yellow);
+  head.position.set(0.2,0.55,0);
+  group.add(head);
+  // Bill
+  const bill = new THREE.Mesh(new THREE.BoxGeometry(0.25,0.1,0.15), MAT.orange);
+  bill.position.set(0.48,0.52,0);
+  group.add(bill);
+  // Eye
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05,6,6), MAT.woodDark);
+  eye.position.set(0.44,0.62,0.18);
+  group.add(eye);
+  group.position.set(x,y,z);
+  group.rotation.y = Math.random()*Math.PI*2;
+  scene.add(group);
+  return group;
+}
+
+// ─── PLATFORM SLOT ──────────────────────────────────────
+function addPlatformSlot(b, i, pos) {
+  const slot = {id:b.id, pos:pos.clone(), builtGroup:null, buyPadMesh:null, buyPadActive:true};
+
+  // Platform base (always present, but greyed if locked)
+  const platGeo = new THREE.BoxGeometry(8,0.6,6);
+  const platMat = new THREE.MeshLambertMaterial({color: i%2===0 ? 0x8d6e63 : 0x795548});
+  const plat = new THREE.Mesh(platGeo, platMat);
+  plat.position.copy(pos);
+  plat.position.y = -0.3;
+  plat.castShadow = true; plat.receiveShadow = true;
+  scene.add(plat);
+
+  // Platform legs
+  for(let lx of[-3,3]){
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4,1.5,0.4), MAT.woodDark);
+    leg.position.set(pos.x+lx, pos.y-1.1, pos.z);
+    scene.add(leg);
+  }
+
+  // Connector bridge to previous (toward pond)
+  if(i===0){
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.2,0.2,PLATFORM_SPACING-3.5),MAT.wood);
+    bridge.position.set(pos.x, pos.y-0.05, pos.z + PLATFORM_SPACING/2 - 1.5);
+    scene.add(bridge);
+  } else {
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.2,0.2,PLATFORM_SPACING-4),MAT.wood);
+    bridge.position.set(pos.x, pos.y-0.05, pos.z + PLATFORM_SPACING/2 - 1.5);
+    scene.add(bridge);
+  }
+
+  // BUY PAD (green glowing pad)
+  const padGeo = new THREE.BoxGeometry(3.5,0.18,3);
+  const padMat = new THREE.MeshLambertMaterial({color:0x00e676,emissive:0x00e676,emissiveIntensity:0.35});
+  const pad = new THREE.Mesh(padGeo, padMat);
+  pad.position.set(pos.x, 0.09, pos.z);
+  pad.receiveShadow = true;
+  scene.add(pad);
+  slot.buyPadMesh = pad;
+
+  // Price sign above pad
+  addSign(new THREE.Vector3(pos.x, 1.8, pos.z - 1.2), `${b.name}\n${b.cost===0?'FREE!':'🪙'+fmt(b.cost)}`, b.cost===0?0x00897b:0x1b5e20);
+
+  // Lock overlay (hidden when unlocked)
+  const lockGeo = new THREE.BoxGeometry(8.1,0.8,6.1);
+  const lockMat = new THREE.MeshLambertMaterial({color:0x424242,transparent:true,opacity:0.7});
+  const lock = new THREE.Mesh(lockGeo, lockMat);
+  lock.position.set(pos.x, -0.2, pos.z);
+  scene.add(lock);
+  slot.lockMesh = lock;
+  slot.lockMat = lockMat;
+
+  platforms.push(slot);
+}
+
+// ─── SIGN MAKER ─────────────────────────────────────────
+function addSign(pos, text, color) {
+  const c = document.createElement('canvas');
+  c.width=256; c.height=128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#'+(color||0x1b5e20).toString(16).padStart(6,'0');
+  ctx.beginPath();
+  ctx.roundRect(4,4,248,120,16);
+  ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,0.3)';
+  ctx.lineWidth=3;
+  ctx.stroke();
+  ctx.fillStyle='#fff';
+  ctx.font='bold 22px Fredoka One, sans-serif';
+  ctx.textAlign='center';
+  const lines = text.split('\n');
+  lines.forEach((l,i)=>{
+    ctx.fillText(l, 128, 50 + i*36);
+  });
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide});
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.1), mat);
+  sign.position.copy(pos);
+  // post
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.1,1.5,0.1), MAT.woodDark);
+  post.position.set(pos.x, pos.y-0.8, pos.z);
+  scene.add(post); scene.add(sign);
+  sign.userData.isSign = true;
+  return sign;
+}
+
+// ─── BUILT STRUCTURE ────────────────────────────────────
+function buildStructure(slot, b) {
+  const pos = slot.pos;
+  const g = new THREE.Group();
+
+  // Base building box
+  const bGeo = new THREE.BoxGeometry(2.5,2,2.5);
+  const bMat = new THREE.MeshLambertMaterial({color:b.color});
+  const box = new THREE.Mesh(bGeo, bMat);
+  box.position.y = 1; box.castShadow=true; box.receiveShadow=true;
+  g.add(box);
+
+  // Roof
+  const roofGeo = new THREE.ConeGeometry(2,1.2,4);
+  const roof = new THREE.Mesh(roofGeo, new THREE.MeshLambertMaterial({color:darken(b.color,0.7)}));
+  roof.position.y = 2.6; roof.rotation.y = Math.PI/4;
+  roof.castShadow=true;
+  g.add(roof);
+
+  // Door
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.9,0.1), MAT.woodDark);
+  door.position.set(0,0.45,1.26); g.add(door);
+
+  // Duck on top
+  const duck = addDuck3D(0,3.2,0);
+  duck.scale.set(0.8,0.8,0.8);
+  duck.userData.bobOffset = Math.random()*Math.PI*2;
+  duck.userData.isDuck = true;
+  g.add(duck);
+  duck.position.copy(new THREE.Vector3(0,3.2,0));
+
+  // Income sign
+  addSign(new THREE.Vector3(pos.x+3, 1.5, pos.z), b.desc, 0x01579b);
+
+  g.position.copy(pos);
+  scene.add(g);
+  slot.builtGroup = g;
+
+  // Dropper: coin beam going toward pond
+  const beamGeo = new THREE.CylinderGeometry(0.05,0.05, Math.abs(pos.z)-0.5, 6);
+  const beamMat = new THREE.MeshBasicMaterial({color:0xffd54f,transparent:true,opacity:0.3});
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.position.set(pos.x, 0.5, pos.z/2);
+  beam.rotation.x = Math.PI/2; // point along Z? No, cylinder is vertical by default, rotate
+  // Actually orient beam along Z
+  beam.rotation.x = Math.PI/2;
+  scene.add(beam);
+  slot.beam = beam;
+}
+
+function darken(hex, factor) {
+  const r = Math.floor(((hex>>16)&255)*factor);
+  const g = Math.floor(((hex>>8)&255)*factor);
+  const b = Math.floor((hex&255)*factor);
+  return (r<<16)|(g<<8)|b;
+}
+
+// ─── TREES ──────────────────────────────────────────────
+function addTree(x,z){
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.25,2,6), MAT.wood);
+  trunk.position.set(x,1,z); trunk.castShadow=true; scene.add(trunk);
+  const top = new THREE.Mesh(new THREE.ConeGeometry(1.2,3,7), MAT.grassAlt);
+  top.position.set(x,3.5,z); top.castShadow=true; scene.add(top);
+  const top2 = new THREE.Mesh(new THREE.ConeGeometry(0.9,2.5,7), MAT.grass);
+  top2.position.set(x,5,z); scene.add(top2);
+}
+
+// ─── PLAYER ─────────────────────────────────────────────
+const playerGroup = new THREE.Group();
+scene.add(playerGroup);
+
+// Player body (duck character!)
+const pbody = new THREE.Mesh(new THREE.SphereGeometry(0.4,10,8), MAT.yellow);
+pbody.scale.set(1,0.9,1); pbody.position.y=0.4; pbody.castShadow=true;
+playerGroup.add(pbody);
+const phead = new THREE.Mesh(new THREE.SphereGeometry(0.28,10,8), MAT.yellow);
+phead.position.set(0.15,1.05,0); playerGroup.add(phead);
+const pbill = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.08,0.12), MAT.orange);
+pbill.position.set(0.4,1.03,0); playerGroup.add(pbill);
+const peye = new THREE.Mesh(new THREE.SphereGeometry(0.045,6,6), MAT.woodDark);
+peye.position.set(0.36,1.12,0.15); playerGroup.add(peye);
+// Legs
+const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.4,0.12), MAT.orange);
+legL.position.set(-0.15,0.05,0.15); playerGroup.add(legL);
+const legR = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.4,0.12), MAT.orange);
+legR.position.set(-0.15,0.05,-0.15); playerGroup.add(legR);
+
+playerGroup.position.set(0,0,4);
+
+// ─── INPUT ──────────────────────────────────────────────
+const keys = {};
+document.addEventListener('keydown', e => { keys[e.code]=true; });
+document.addEventListener('keyup',   e => { keys[e.code]=false; });
+
+// Mobile
+['mb-up','mb-down','mb-left','mb-right'].forEach(id=>{
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart',()=>{ keys[{
+    'mb-up':'ArrowUp','mb-down':'ArrowDown','mb-left':'ArrowLeft','mb-right':'ArrowRight'
+  }[id]]=true; },{passive:true});
+  el.addEventListener('touchend',()=>{ keys[{
+    'mb-up':'ArrowUp','mb-down':'ArrowDown','mb-left':'ArrowLeft','mb-right':'ArrowRight'
+  }[id]]=false; },{passive:true});
+});
+
+// ─── CAMERA ─────────────────────────────────────────────
+const camOffset = new THREE.Vector3(0, 9, 14);
+let camAngle = 0;
+
+// Mouse drag to rotate camera
+let dragStart = null, dragAngle = 0;
+renderer.domElement.addEventListener('mousedown', e => { dragStart = e.clientX; dragAngle = camAngle; });
+renderer.domElement.addEventListener('mousemove', e => {
+  if(dragStart===null) return;
+  camAngle = dragAngle - (e.clientX - dragStart) * 0.008;
+});
+renderer.domElement.addEventListener('mouseup', ()=>{ dragStart=null; });
+
+// ─── TICK VARS ──────────────────────────────────────────
+let lastTime = 0;
+let incomeAcc = 0;
+let bobTime = 0;
+let nearPlatformIdx = -1;
+let pondCooldown = 0;
+
+// ─── GAME LOOP ──────────────────────────────────────────
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((ts - lastTime)/1000, 0.1);
+  lastTime = ts;
+  bobTime += dt;
+
+  // ── Player movement ──
+  const SPEED = 7;
+  let dx=0, dz=0;
+  if(keys['KeyW']||keys['ArrowUp'])    dz -= 1;
+  if(keys['KeyS']||keys['ArrowDown'])  dz += 1;
+  if(keys['KeyA']||keys['ArrowLeft'])  dx -= 1;
+  if(keys['KeyD']||keys['ArrowRight']) dx += 1;
+
+  // Move relative to camera angle
+  if(dx!==0||dz!==0){
+    const ca = Math.cos(camAngle), sa = Math.sin(camAngle);
+    const wx = dx*ca + dz*sa;
+    const wz = -dx*sa + dz*ca;
+    playerGroup.position.x += wx * SPEED * dt;
+    playerGroup.position.z += wz * SPEED * dt;
+    playerGroup.rotation.y = Math.atan2(wx,wz);
+    // Leg animation
+    legL.position.y = 0.05 + Math.sin(bobTime*8)*0.08;
+    legR.position.y = 0.05 - Math.sin(bobTime*8)*0.08;
+  }
+
+  // Clamp to island
+  playerGroup.position.x = Math.max(-28, Math.min(28, playerGroup.position.x));
+  playerGroup.position.z = Math.max(platforms.length>0 ? platforms[platforms.length-1].pos.z-5 : -10, Math.min(8, playerGroup.position.z));
+  playerGroup.position.y = 0; // stay on ground
+
+  // Bob the player duck body
+  pbody.position.y = 0.4 + Math.sin(bobTime*3)*0.03;
+  phead.position.y = 1.05 + Math.sin(bobTime*3)*0.03;
+
+  // ── Income ──
+  perSecond = 0;
+  for(const id in built){ const b=BUILDINGS.find(x=>x.id===id); if(b) perSecond+=b.income; }
+  incomeAcc += perSecond * dt;
+  if(incomeAcc >= 0.05){
+    pondStash += incomeAcc;
+    incomeAcc = 0;
+  }
+
+  // ── Pond collect check ──
+  pondCooldown -= dt;
+  const pdist = Math.sqrt(
+    (playerGroup.position.x-4.5)**2 + playerGroup.position.z**2
+  );
+  if(pdist < 2.5){
+    showPromptMsg(`🪙 Collect ${fmt(pondStash)} Quacks! (E)`);
+    if((keys['KeyE']||keys['Space']) && pondStash>0.5 && pondCooldown<=0){
+      collectPond();
+      pondCooldown = 0.5;
+    }
+  }
+
+  // ── Platform proximity ──
+  nearPlatformIdx = -1;
+  let promptShown = false;
+  platforms.forEach((slot,i) => {
+    const b = BUILDINGS[i];
+    const dist = Math.sqrt(
+      (playerGroup.position.x-slot.pos.x)**2 +
+      (playerGroup.position.z-slot.pos.z)**2
+    );
+    if(dist < 3.5 && !built[b.id] && unlocked[b.id]){
+      nearPlatformIdx = i;
+      if(!promptShown){
+        const canAfford = money >= b.cost;
+        if(canAfford){
+          showPromptMsg(`Buy ${b.name} for 🪙${fmt(b.cost)} — walk onto the green pad!`);
+        } else {
+          showPromptMsg(`${b.name}: 🪙${fmt(b.cost)} — Need ${fmt(b.cost-money)} more!`);
+        }
+        promptShown = true;
+      }
+      // Auto-buy when standing ON the green pad
+      if(dist < 1.8 && canAffordBuilding(b.id)){
+        doBuy(i);
+      }
+    }
+  });
+
+  if(!promptShown && pdist >= 2.5){
+    hideBuyPrompt();
+  }
+
+  // ── Bob ducks in scene ──
+  scene.traverse(obj => {
+    if(obj.userData.isDuck){
+      obj.position.y = (obj.userData.baseY||0.4) + Math.sin(bobTime*2 + (obj.userData.bobOffset||0))*0.1;
+      obj.rotation.y += dt*0.3;
+    }
+  });
+
+  // ── Update lock overlays ──
+  platforms.forEach((slot,i)=>{
+    const b = BUILDINGS[i];
+    if(slot.lockMesh){
+      if(unlocked[b.id]){
+        slot.lockMesh.visible = false;
+        if(slot.buyPadMesh) slot.buyPadMesh.visible = !built[b.id];
+      } else {
+        slot.lockMesh.visible = true;
+        if(slot.buyPadMesh) slot.buyPadMesh.visible = false;
+      }
+    }
+    // Pulse buy pad
+    if(slot.buyPadMesh && slot.buyPadMesh.visible){
+      const s = 1 + Math.sin(bobTime*3+i)*0.05;
+      slot.buyPadMesh.scale.set(s,1,s);
+    }
+  });
+
+  // ── Camera follow ──
+  const targetCamPos = new THREE.Vector3(
+    playerGroup.position.x + Math.sin(camAngle)*camOffset.z,
+    playerGroup.position.y + camOffset.y,
+    playerGroup.position.z + Math.cos(camAngle)*camOffset.z
+  );
+  camera.position.lerp(targetCamPos, 0.1);
+  camera.lookAt(playerGroup.position.x, playerGroup.position.y+1, playerGroup.position.z);
+
+  // ── HUD ──
+  document.getElementById('money-val').textContent = fmt(money);
+  document.getElementById('per-sec').textContent = fmt(perSecond);
+
+  // ── Minimap ──
+  drawMinimap();
+
+  renderer.render(scene, camera);
+}
+
+// ─── BUYING ─────────────────────────────────────────────
+let buyDebounce = {};
+
+function canAffordBuilding(id){
+  return money >= BUILDINGS.find(x=>x.id===id).cost;
+}
+
+function doBuy(i){
+  const b = BUILDINGS[i];
+  const slot = platforms[i];
+  if(built[b.id]) return;
+  if(!canAffordBuilding(b.id)) return;
+  if(buyDebounce[b.id]) return;
+  buyDebounce[b.id] = true;
+  setTimeout(()=>delete buyDebounce[b.id], 1000);
+
+  money -= b.cost;
+  built[b.id] = true;
+
+  // Remove buy pad
+  if(slot.buyPadMesh){ slot.buyPadMesh.visible=false; }
+
+  // Build the structure
+  buildStructure(slot, b);
+
+  // Unlock next
+  if(i+1 < BUILDINGS.length){
+    const next = BUILDINGS[i+1];
+    unlocked[next.id] = true;
+    showNotif(`🎉 ${next.name} unlocked! Head further out!`);
+  }
+
+  // Coins burst
+  for(let j=0;j<5;j++){
+    setTimeout(()=>spawnCoinPopup(), j*80);
+  }
+}
+
+// ─── POND COLLECT ────────────────────────────────────────
+function collectPond(){
+  if(pondStash < 0.5) return;
+  const amt = Math.floor(pondStash);
+  money += amt;
+  pondStash -= amt;
+  spawnCoinPopup(`+🪙${fmt(amt)}`);
+  // Animate pond
+  pondMesh.scale.set(1.08,1.08,1.08);
+  setTimeout(()=>pondMesh.scale.set(1,1,1),200);
+}
+
+// ─── COIN POPUP ─────────────────────────────────────────
+function spawnCoinPopup(text='🪙'){
+  const el=document.createElement('div');
+  el.className='coin-popup';
+  el.textContent=text||'🪙';
+  el.style.left=(window.innerWidth/2+Math.random()*60-30)+'px';
+  el.style.top=(window.innerHeight/2+Math.random()*40-20)+'px';
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(),1300);
+}
+
+// ─── PROMPT / NOTIF ─────────────────────────────────────
+let promptTimeout;
+function showPromptMsg(msg){
+  const el=document.getElementById('buy-prompt');
+  el.innerHTML=msg; el.style.display='block';
+  clearTimeout(promptTimeout);
+  promptTimeout=setTimeout(hideBuyPrompt,1500);
+}
+function hideBuyPrompt(){
+  document.getElementById('buy-prompt').style.display='none';
+}
+function showNotif(msg){
+  const el=document.getElementById('notification');
+  el.textContent=msg; el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),3000);
+}
+
+// ─── MINIMAP ────────────────────────────────────────────
+const mmCanvas = document.getElementById('mm-canvas');
+const mmCtx = mmCanvas.getContext('2d');
+function drawMinimap(){
+  mmCtx.clearRect(0,0,110,110);
+  mmCtx.fillStyle='rgba(34,139,34,0.6)'; mmCtx.fillRect(0,0,110,110);
+  // World range: x[-30,30], z[-90,10]
+  const toMM = (wx,wz) => ({
+    x: (wx+30)/60*110,
+    y: (wz+90)/100*110
+  });
+  // Pond
+  const p0=toMM(0,0);
+  mmCtx.fillStyle='#29b6f6'; mmCtx.beginPath(); mmCtx.arc(p0.x,p0.y,6,0,Math.PI*2); mmCtx.fill();
+  // Platforms
+  platforms.forEach((slot,i)=>{
+    const b=BUILDINGS[i];
+    const pm=toMM(slot.pos.x,slot.pos.z);
+    if(built[b.id]){ mmCtx.fillStyle='#ffd54f'; }
+    else if(unlocked[b.id]){ mmCtx.fillStyle='#00e676'; }
+    else { mmCtx.fillStyle='rgba(100,100,100,0.4)'; }
+    mmCtx.fillRect(pm.x-4,pm.y-3,8,6);
+  });
+  // Player
+  const pp=toMM(playerGroup.position.x,playerGroup.position.z);
+  mmCtx.fillStyle='#ff5722';
+  mmCtx.beginPath(); mmCtx.arc(pp.x,pp.y,4,0,Math.PI*2); mmCtx.fill();
+  mmCtx.strokeStyle='white'; mmCtx.lineWidth=1; mmCtx.stroke();
+  // Label
+  mmCtx.fillStyle='rgba(255,255,255,0.7)'; mmCtx.font='7px sans-serif';
+  mmCtx.fillText('MAP',2,8);
+}
+
+// ─── FORMAT ─────────────────────────────────────────────
+function fmt(n){
+  n=Math.floor(n);
+  if(n>=1e9) return (n/1e9).toFixed(1)+'B';
+  if(n>=1e6) return (n/1e6).toFixed(1)+'M';
+  if(n>=1e3) return (n/1e3).toFixed(1)+'K';
+  return n.toString();
+}
+
+// ─── RESIZE ─────────────────────────────────────────────
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+// ─── START ──────────────────────────────────────────────
+buildWorld();
+showNotif('🦆 Walk to the GREEN PAD to buy your first building!');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
